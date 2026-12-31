@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Query } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Query } from '@nestjs/common';
 import { CreateGuideDto } from './dto/create-guide.dto.js';
 import { UpdateGuideDto } from './dto/update-guide.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -47,11 +47,25 @@ export class GuideService {
           [sortField]: sortOrder,
         },
       ],
+      // Everything a card in the list needs. The full text is only sent by findGuideById.
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        createdAt: true,
+        author: {
+          select: {
+            username: true,
+          },
+        },
+        category: true,
+        tags: true,
+      },
     });
   }
 
-  findGuideById(id: string) {
-    return this.prismaService.guide.findUnique({
+  async findGuideById(id: string) {
+    const guide = await this.prismaService.guide.findUnique({
       where: {
         id,
       },
@@ -60,6 +74,7 @@ export class GuideService {
         title: true,
         description: true,
         text: true,
+        createdAt: true,
         author: {
           select: {
             username: true,
@@ -85,6 +100,12 @@ export class GuideService {
         },
       },
     });
+
+    if (!guide) {
+      throw new NotFoundException('Guide not found');
+    }
+
+    return guide;
   }
 
   update(id: number, updateGuideDto: UpdateGuideDto) {
