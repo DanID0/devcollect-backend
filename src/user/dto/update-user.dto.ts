@@ -1,19 +1,24 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateUserDto } from './create-user.dto.js';
+import { Transform } from 'class-transformer';
 import { CanBeNull } from '../../common/decorators/canBeNull.js';
 import { CanBeUndefined } from '../../common/decorators/canBeUndefined.js';
-import { IsEmail, IsOptional, IsString, MinLength, ValidateIf } from 'class-validator';
-export class UpdateUserDto extends PartialType(CreateUserDto) {
+import { trimAndLowercase, trimText } from '../../common/utils/transforms.js';
+import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+
+// The password is not here on purpose, it has its own endpoint
+export class UpdateUserDto {
+  @Transform(trimText)
   @IsString()
   @MinLength(3)
-  @IsOptional()
+  @CanBeUndefined()
   username?: string;
 
+  @Transform(trimAndLowercase)
   @IsString()
   @IsEmail()
-  @IsOptional()
+  @CanBeUndefined()
   email?: string;
 
+  @Transform(trimText)
   @IsString()
   @IsOptional()
   profileDescription?: string | null;

@@ -59,6 +59,7 @@ export class GuideService {
         id: true,
         title: true,
         description: true,
+        text: true,
         author: {
           select: {
             username: true,

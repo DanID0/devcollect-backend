@@ -24,6 +24,8 @@ model User {
   profileDescription String?
   role Role @default(USER)
   avatarPublicId String?
+  bannerUrl String?
+  bannerPublicId String?
   guides Guide[]
   userProgress UserProgress[]
 }

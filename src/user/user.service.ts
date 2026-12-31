@@ -8,11 +8,23 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 import * as bcrypt from 'bcrypt';
 import { buffer } from 'stream/consumers';
-import { handleUpload } from '../common/cloudinary/cloudinary.js';
+import { deleteUpload, handleUpload } from '../common/cloudinary/cloudinary.js';
 import { UpdateUserPasswordDto } from './dto/update-userPassword.dto.js';
 import { User } from '../../generated/prisma/browser.js';
 import { UserController } from './user.controller.js';
 import { hash } from 'crypto';
+
+// The only user fields that may be sent to the client. Never add passwordHashed here.
+const safeUserSelect = {
+  id: true,
+  username: true,
+  email: true,
+  profileDescription: true,
+  avatarUrl: true,
+  bannerUrl: true,
+  role: true,
+};
+
 @Injectable()
 export class UserService {
   constructor(private prismaService: PrismaService) {}
@@ -41,14 +53,7 @@ export class UserService {
         email,
         passwordHashed: hashedPassword,
       },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        profileDescription: true,
-        avatarUrl: true,
-        role: true,
-      },
+      select: safeUserSelect,
     });
   }
   findByUsername(username: string) {
@@ -68,7 +73,11 @@ export class UserService {
   findByUsernameOrEmail(identifier: string) {
     return this.prismaService.user.findFirst({
       where: {
-        OR: [{ email: identifier }, { username: identifier }],
+        OR: [
+          { email: identifier },
+          { email: identifier.toLowerCase() },
+          { username: identifier },
+        ],
       },
     });
   }
@@ -77,42 +86,45 @@ export class UserService {
       where: {
         id,
       },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        profileDescription: true,
-        avatarUrl: true,
-        role: true,
-      },
+      select: safeUserSelect,
     });
   }
 
   async updateUser(id: string, updateUserDto: UpdateUserDto) {
-    const username = updateUserDto.username?.trim();
-    const profileDescription = updateUserDto.profileDescription?.trim();
-    const email = updateUserDto.email?.trim().toLowerCase();
-    const existing = await this.prismaService.user.findFirst({
-      where: {
-        AND: [{ OR: [{ username }, { email }, { profileDescription }] }, { NOT: { id: id } }],
-      },
-      select: { id: true, username: true, email: true, profileDescription: true },
-    });
-    if (existing) {
-      if (existing.username === username) {
+    // The DTO has already trimmed these. A field that was not sent is undefined,
+    // and Prisma leaves undefined fields unchanged.
+    const { username, email, profileDescription, avatarUrl } = updateUserDto;
+
+    if (username) {
+      const sameUsername = await this.prismaService.user.findFirst({
+        where: { username, NOT: { id } },
+        select: { id: true },
+      });
+      if (sameUsername) {
         throw new ConflictException('Username is already taken');
       }
-      throw new ConflictException('Email is already taken');
+    }
+    if (email) {
+      const sameEmail = await this.prismaService.user.findFirst({
+        where: { email, NOT: { id } },
+        select: { id: true },
+      });
+      if (sameEmail) {
+        throw new ConflictException('Email is already taken');
+      }
     }
     try {
       return await this.prismaService.user.update({
         data: {
-          ...updateUserDto,
-          id: undefined,
+          username,
+          email,
+          profileDescription,
+          avatarUrl,
         },
         where: {
           id,
         },
+        select: safeUserSelect,
       });
     } catch (error) {
       if (
@@ -138,11 +150,11 @@ export class UserService {
       return await this.prismaService.user.update({
         data: {
           avatarUrl: cloudinaryRes.secure_url,
-          id: undefined,
         },
         where: {
           id,
         },
+        select: safeUserSelect,
       });
     } catch (error) {
       if (
@@ -154,6 +166,40 @@ export class UserService {
       throw error;
     }
   }
+
+  async uploadBanner(id: string, image: Express.Multer.File) {
+    const oldUser = await this.prismaService.user.findUnique({
+      where: { id },
+      select: { bannerPublicId: true },
+    });
+    if (!oldUser) {
+      throw new UserNotFoundException(id);
+    }
+
+    const b64 = image.buffer.toString('base64');
+    const dataUrl = 'data:' + image.mimetype + ';base64,' + b64;
+    const cloudinaryRes = await handleUpload(dataUrl);
+    const user = await this.prismaService.user.update({
+      where: { id },
+      data: {
+        bannerUrl: cloudinaryRes.secure_url,
+        bannerPublicId: cloudinaryRes.public_id,
+      },
+      select: safeUserSelect,
+    });
+
+    // Delete the old image last, so the user keeps it if the new upload fails.
+    if (oldUser.bannerPublicId) {
+      try {
+        await deleteUpload(oldUser.bannerPublicId);
+      } catch (error) {
+        // The new banner is already saved, so this is not a reason to fail.
+        console.error('Could not delete the old banner', error);
+      }
+    }
+    return user;
+  }
+
   remove(id: number) {
     return `This action removes a #${id} user`;
   }

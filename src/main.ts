@@ -1,4 +1,5 @@
 import { config } from 'dotenv';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import session from 'express-session';
@@ -10,7 +11,10 @@ async function bootstrap() {
   if (!sessionSecret) {
     throw new Error('SESSION_SECRET is not defined in environment variables');
   }
+  const isProduction = process.env.NODE_ENV === 'production';
   const app = await NestFactory.create(AppModule);
+  // Without this, DTO decorators do nothing. whitelist drops fields that are not in the DTO.
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   const pgSession = connectPgSimple(session);
   // app.useGlobalGuards(new AdminGuard());
   app.use(
@@ -21,20 +25,22 @@ async function bootstrap() {
       secret: sessionSecret,
       resave: false,
       saveUninitialized: false,
+      // When hosted, HTTPS usually ends at a proxy. Secure cookies need this to work behind one.
+      proxy: isProduction,
       cookie: {
         httpOnly: true,
-        secure: false,
+        secure: isProduction,
         maxAge: 1000 * 60 * 60 * 24 * 7,
       },
     }),
   );
   app.use(passport.initialize());
   app.use(passport.session());
-  (app.enableCors({
-    origin: 'http://localhost:4200',
+  app.enableCors({
+    origin: process.env.FRONTEND_URL ?? 'http://localhost:4200',
     credentials: true,
-  }),
-    await app.listen(3000));
+  });
+  await app.listen(process.env.PORT ?? 3000);
 }
 
 bootstrap();

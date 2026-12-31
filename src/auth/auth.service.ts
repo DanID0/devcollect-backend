@@ -2,15 +2,23 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { CreateAuthDto } from './dto/create-auth.dto.js';
 import { UpdateAuthDto } from './dto/update-auth.dto.js';
 import { UserService } from '../user/user.service.js';
-import { compare } from 'bcrypt';
+import { compare, hash } from 'bcrypt';
 
 @Injectable()
 export class AuthService {
   constructor(private userSevice: UserService) {}
 
   async validateUser(identifier: string, password: string) {
-    const user = await this.userSevice.findByUsernameOrEmail(identifier);
-    if (!user) throw new UnauthorizedException('User not found!');
+    // The login guard runs before ValidationPipe, so the types are checked here.
+    if (typeof identifier !== 'string' || typeof password !== 'string') {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    const user = await this.userSevice.findByUsernameOrEmail(identifier.trim());
+    if (!user) {
+      // Takes as long as compare(), so the response time does not reveal that the user is missing
+      await hash(password, 10);
+      throw new UnauthorizedException('Invalid credentials');
+    }
     const isPasswordMatch = await compare(password, user.passwordHashed);
     if (!isPasswordMatch) throw new UnauthorizedException('Invalid credentials');
 

@@ -36,11 +36,13 @@ export class GuideController {
     return this.guideService.findGuideById(id);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateGuideDto: UpdateGuideDto) {
     return this.guideService.update(+id, updateGuideDto);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.guideService.remove(+id);

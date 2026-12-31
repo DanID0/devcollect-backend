@@ -16,6 +16,7 @@ import { AuthService } from './auth.service.js';
 import { CreateAuthDto } from './dto/create-auth.dto.js';
 import { UpdateAuthDto } from './dto/update-auth.dto.js';
 import { SessionAuthGuard } from './auth.guard.js';
+import { AdminGuard } from '../common/guards/admin.guard.js';
 import { LocalAuthGuard } from './local-auth/local-auth.guard.js';
 import { request } from 'node:http';
 
@@ -50,11 +51,13 @@ export class AuthController {
     return this.authService.findOne(+id);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateAuthDto: UpdateAuthDto) {
     return this.authService.update(+id, updateAuthDto);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.authService.remove(+id);

@@ -35,11 +35,13 @@ export class TagController {
     return this.tagService.findOne(+id);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateTagDto: UpdateTagDto) {
     return this.tagService.update(+id, updateTagDto);
   }
 
+  @UseGuards(SessionAuthGuard, AdminGuard)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.tagService.remove(+id);
